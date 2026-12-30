@@ -4,7 +4,7 @@
   "worktree": "backplane-reliability",
   "issue": "https://github.com/anishsbala/backplane/issues/1",
   "pr": "https://github.com/anishsbala/backplane/pull/2",
-  "ci": "https://github.com/anishsbala/backplane/actions/runs/52707724712",
+  "ci": "https://github.com/anishsbala/backplane/actions/runs/52747183543",
   "order": [
     "BP-00",
     "BP-03",
@@ -17,12 +17,18 @@
   "history": {
     "defaultDistinctPatches": 41,
     "pending": [
-      "dad87d1ab943a72fbc393aa6e65f3effc3f4ff6b BP-00 contract",
-      "cd72aadeaa7e6b6f1bfc5454702d1837906ad19f BP-03 policy checks",
-      "6fcef455116db59d76bddfe6a2cda5ce961ae441 BP-03 model",
-      "2a4aa489a462392ef0aa38c16962b7bc16fdf9f7 BP-03 integration"
+      "dad87d1ab943a72fbc393aa6e65f3effc3f4ff6b BP-00: pin baseline evidence and define scheduler and migration contracts",
+      "cd72aadeaa7e6b6f1bfc5454702d1837906ad19f BP-03: keep scheduler checks active under NDEBUG",
+      "6fcef455116db59d76bddfe6a2cda5ce961ae441 BP-03: explore bounded scheduler schedules and replay a minimized stale grant",
+      "2a4aa489a462392ef0aa38c16962b7bc16fdf9f7 BP-03: compare C++ transitions with isolated Redis and require all CI tests to run",
+      "049b6e7fabc3eb639accb20cfae2f364d0aab946 BP-03: record replay bounds, independent review and hosted gate evidence",
+      "87da7e1c07df56e1c7e9ae7258124a2c616afeb4 BP-01: serialize task transitions in Redis and fence partial writes with fault regressions",
+      "beba0fdb10e6c1fe6a25cf54cee3cf2907d1f894 BP-01: expose stale dashboard data and document recovery and storage limits",
+      "24a008220f676bcc6c86ccc5ee17def5e4bf07da BP-01: clear rejected grant output and exercise both race orderings"
     ],
-    "backupOnly": 0
+    "backupOnly": 0,
+    "featureCount": 8,
+    "cumulativePatches": 49
   },
   "gates": [
     {
@@ -96,6 +102,36 @@
       "next": "BP-01",
       "ci": "Debug, Release, Sanitized and recovery-integration success",
       "elapsedMinutesApprox": 11
+    },
+    {
+      "id": "BP-01",
+      "revision": "24a008220f676bcc6c86ccc5ee17def5e4bf07da",
+      "role": "orchestrator and independent specialist",
+      "status": "passed",
+      "ci": "https://github.com/anishsbala/backplane/actions/runs/52747183543",
+      "environment": "Ubuntu 24.04 GCC 13.3 Python 3.12.3 Redis 7.0.15 temporary process, persistence off, noeviction, Docker network none",
+      "command": "for m in Debug Release Sanitized; do cmake --build /tmp/$m --parallel 2 >/tmp/build-$m.log; python3 tests/verify.py /tmp/$m; done",
+      "exit": 0,
+      "tests": {
+        "each": [
+          "Debug",
+          "Release",
+          "Sanitized"
+        ],
+        "expected": 4,
+        "run": 4,
+        "passed": 4,
+        "discovered": 4,
+        "failed": 0,
+        "skipped": 0
+      },
+      "model": "BP-03 depth 6 unchanged. Compared legal lifecycle, competing grants and retry exhaustion against Redis.",
+      "negative": "049b6e7 wrong-type pending returned ok task-1. Warm missing index also yielded empty before repair. tests/faults.py now rejects both, denies ZADD after HSET, drops committed replies for eight operations and checks reconnect and CLI. policy_mutant exit 1 each.",
+      "review": "Independent BP-01 hold for missing index, retry starvation at sequence cap and legacy namespace. Added count checks, audit on error, slot reservations and legacy guard. Passed static re-review. Independent follow-up approved clearing rejected grant output and forcing both winner orders alongside concurrent contention.",
+      "repairCycles": 2,
+      "elapsed": "Execution interrupted between red baseline and implementation. Wall clock includes a roughly four-hour gap. No continuous compute claim.",
+      "next": "BP-02",
+      "priorCI": "https://github.com/anishsbala/backplane/actions/runs/52746872556 Debug failed on driver's stale ID display when submitter lost the race, other jobs passed."
     }
   ]
 }
