@@ -161,13 +161,19 @@ def failures():
             require(raw("EXISTS", "bp:v2:dirty") == "0", "preflight wrote latch")
 
 
-def races():
+def grant_race(first):
     with isolated() as (port, raw), driver(port) as a, driver(port) as b:
         a.run("submit")
         b.run("audit")
-        a.send("lease a")
-        b.send("lease b")
-        answers = [a.receive(), b.receive()]
+        if first == "a":
+            answers = [a.run("lease a"), b.run("lease b", "reject")]
+        elif first == "b":
+            granted = b.run("lease b")
+            answers = [a.run("lease a", "reject"), granted]
+        else:
+            a.send("lease a")
+            b.send("lease b")
+            answers = [a.receive(), b.receive()]
         require(sorted(answers) == ["ok task-1", "reject"], answers)
         a.run("audit")
         winner = "a" if answers[0].startswith("ok") else "b"
@@ -180,6 +186,11 @@ def races():
         a.run("submit", "error Redis integrity failure: inspect store")
         restart = sp.run([sys.argv[1], port], input="", text=True, capture_output=True, timeout=3)
         require(restart.returncode == 1 and "integrity" in restart.stderr, restart)
+
+
+def races():
+    for first in ("a", "b", None):
+        grant_race(first)
     with isolated() as (port, raw), driver(port) as c:
         raw("SET", "bp:v2:seq", "999999999993")
         raw("SET", "bp:v2:events", "bad telemetry")

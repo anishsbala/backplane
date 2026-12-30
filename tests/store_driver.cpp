@@ -31,7 +31,7 @@ int main(int argc, char** argv) {
       } else if (op == "lease") {
         args >> worker;
         ok = store.leaseTask(worker, &task);
-        if (ok) id = task.id;
+        id = ok ? task.id : "";
       } else if (op == "heartbeat") ok = store.heartbeat(id, worker);
       else if (op == "checkpoint") {
         int n;
