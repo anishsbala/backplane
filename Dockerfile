@@ -17,6 +17,6 @@ RUN apt-get update && apt-get install -y \
 WORKDIR /app
 COPY . .
 
-RUN cmake -S . -B build && cmake --build build -j
+RUN cmake -S . -B build -DBUILD_TESTING=OFF && cmake --build build --parallel 2
 
 CMD ["./build/backplane_server", "0.0.0.0:50051", "redis", "6379", "5"]

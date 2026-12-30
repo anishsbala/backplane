@@ -5,7 +5,8 @@ compose=(docker compose)
 client=("${compose[@]}" run --rm coordinator ./build/backplane_client coordinator:50051)
 worker=("${compose[@]}" run --rm coordinator ./build/backplane_worker coordinator:50051)
 
-"${compose[@]}" down -v
+existing=$("${compose[@]}" ps -aq) || exit 1
+if [[ -n "$existing" ]]; then echo "Use a fresh Compose project" >&2; exit 1; fi
 "${compose[@]}" up --build -d redis coordinator
 
 submit_output=$("${client[@]}" submit recovery-95 1 1000000 5 25000 4)
