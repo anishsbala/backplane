@@ -140,6 +140,7 @@ async function loadState() {
     renderEvents(data.events);
     lastRefresh.textContent = `updated ${new Date().toLocaleTimeString()}`;
   } catch (error) {
+    lastRefresh.textContent = 'unavailable — displayed values may be stale';
     showToast(error.message);
   }
 }
