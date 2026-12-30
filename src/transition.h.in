@@ -1,0 +1,2 @@
+#pragma once
+constexpr char transition[] = R"BP(@LUA_SOURCE@)BP";

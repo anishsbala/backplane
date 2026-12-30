@@ -50,6 +50,10 @@ add_library(backplane_proto
 target_include_directories(backplane_proto PUBLIC ${GENERATED_DIR})
 target_link_libraries(backplane_proto PUBLIC gRPC::grpc++ protobuf::libprotobuf)
 
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/transition.lua)
+file(READ src/transition.lua LUA_SOURCE)
+configure_file(src/transition.h.in generated/transition.h @ONLY)
+
 add_library(backplane_core
   src/redis_store.cpp
   src/task_print.cpp
@@ -85,5 +89,8 @@ if(BUILD_TESTING)
   add_test(NAME model COMMAND ${Python3_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/tests/model.py)
   add_test(NAME redis_integration COMMAND ${Python3_EXECUTABLE} -B
     ${CMAKE_CURRENT_SOURCE_DIR}/tests/integration.py $<TARGET_FILE:store_driver>)
+  add_test(NAME redis_faults COMMAND ${Python3_EXECUTABLE} -B
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/faults.py $<TARGET_FILE:store_driver>)
+  set_tests_properties(redis_faults PROPERTIES TIMEOUT 60)
   set_tests_properties(scheduler_policy_test model redis_integration PROPERTIES TIMEOUT 30)
 endif()

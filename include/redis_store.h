@@ -10,6 +10,14 @@
 #include <string>
 #include <vector>
 
+#include <stdexcept>
+
+enum class Outcome { Invalid, Stale, Missing, Capacity, Integrity, Unavailable, Unknown };
+struct StoreError : std::runtime_error {
+  Outcome outcome;
+  StoreError(Outcome code, const std::string& msg) : std::runtime_error(msg), outcome(code) {}
+};
+
 class RedisStore {
 public:
   RedisStore(const std::string& host, int port, int lease_seconds);
@@ -38,21 +46,12 @@ public:
   std::vector<WorkerRecord> listWorkers();
   std::vector<EventRecord> listEvents(int limit);
   int requeueStaleTasks();
-  bool clearAll(std::string* error);
 
 private:
-  bool readTaskLocked(const std::string& task_id, TaskRecord* task);
-  bool isOwnedByLocked(const std::string& task_id, const std::string& worker_id);
-  void writeTaskLocked(const TaskRecord& task);
-  void enqueueLocked(const std::string& task_id, int priority);
-  void touchWorkerLocked(const std::string& worker_id, const std::string& task_id);
-  void clearWorkerTaskLocked(const std::string& worker_id);
-  void appendEventLocked(const std::string& type,
-                         const std::string& task_id,
-                         const std::string& worker_id,
-                         const std::string& message);
-  int64_t nowSeconds() const;
-
+  using Reply = std::unique_ptr<redisReply, decltype(&freeReplyObject)>;
+  void openLocked();
+  Reply call(std::vector<std::string> args);
+  Reply evalLocked(std::vector<std::string> args);
   std::string host_;
   int port_;
   int lease_seconds_;

@@ -1,5 +1,6 @@
 """Own a temporary loopback Redis and compare real store calls with the model."""
 import contextlib
+import json
 import pathlib
 import socket
 import subprocess as sp
@@ -79,19 +80,18 @@ def compare(driver):
                 reply, key = child.stdout.readline().split()
                 model.require(ok and reply == "ok", action)
                 task = state.tasks[0]
-                model.require(raw("SMEMBERS", "backplane:tasks") == key, "registry")
-                values = raw("HMGET", "backplane:task:" + key, "status", "checkpoint",
-                             "result", "worker_id", "lease_expires_at").splitlines()
-                model.require(values[:4] == [task.status.upper(), str(2 + task.cursor),
-                                             str(task.count), task.owner], values)
+                model.require(raw("HKEYS", "bp:v2:tasks") == key, "registry")
+                rec = json.loads(raw("HGET", "bp:v2:tasks", key))
+                model.require((rec["status"], rec["cursor"], rec["result"], rec["owner"]) ==
+                              (task.status.upper(), 2 + task.cursor, task.count, task.owner), rec)
                 running = task.status == "running"
-                model.require(raw("ZRANGE", "backplane:pending", "0", "-1") ==
-                              (key if state.pending else ""), "pending")
-                model.require(raw("ZRANGE", "backplane:running", "0", "-1") ==
+                model.require(raw("ZRANGE", "bp:v2:pending", "0", "-1") ==
+                              ("000000000001:" + key if state.pending else ""), "pending")
+                model.require(raw("ZRANGE", "bp:v2:running", "0", "-1") ==
                               (key if running else ""), "running")
                 if running:
-                    model.require(raw("ZSCORE", "backplane:running", key) == values[4]
-                                  and int(values[4]) > 0, "deadline")
+                    model.require(raw("ZSCORE", "bp:v2:running", key) == str(rec["deadline"])
+                                  and rec["deadline"] > 0, "deadline")
             child.stdin.close()
             model.require(child.wait(3) == 0, "driver exit")
         finally:
