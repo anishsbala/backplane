@@ -3,8 +3,8 @@
   "branch": "feat/backplane-reliability-program",
   "worktree": "backplane-reliability",
   "issue": "https://github.com/anishsbala/backplane/issues/1",
-  "pr": null,
-  "ci": null,
+  "pr": "https://github.com/anishsbala/backplane/pull/2",
+  "ci": "https://github.com/anishsbala/backplane/actions/runs/52707724712",
   "order": [
     "BP-00",
     "BP-03",
@@ -16,7 +16,12 @@
   ],
   "history": {
     "defaultDistinctPatches": 41,
-    "pending": [],
+    "pending": [
+      "dad87d1ab943a72fbc393aa6e65f3effc3f4ff6b BP-00 contract",
+      "cd72aadeaa7e6b6f1bfc5454702d1837906ad19f BP-03 policy checks",
+      "6fcef455116db59d76bddfe6a2cda5ce961ae441 BP-03 model",
+      "2a4aa489a462392ef0aa38c16962b7bc16fdf9f7 BP-03 integration"
+    ],
     "backupOnly": 0
   },
   "gates": [
@@ -45,6 +50,52 @@
       "review": "Independent baseline reviewer held for missing HTTP, key and counter inventory. Added inventory, passed independent recheck.",
       "repairCycles": 1,
       "elapsedMinutesApprox": 5
+    },
+    {
+      "id": "BP-03",
+      "role": "verification specialist and orchestrator",
+      "revision": "2a4aa489a462392ef0aa38c16962b7bc16fdf9f7",
+      "status": "passed",
+      "environment": "Ubuntu 24.04 GCC 13.3 Python 3.12.3 Redis 7.0.15 temporary process, persistence off, noeviction, Docker network none",
+      "command": "for mode in Debug Release Sanitized; do flags=; config=$mode; if [ \"$mode\" = Sanitized ]; then config=Debug; flags=\"-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie\"; fi; cmake -S . -B /tmp/$mode -DCMAKE_BUILD_TYPE=$config -DCMAKE_CXX_FLAGS=\"$flags\" -DBUILD_TESTING=ON >/tmp/config-$mode.log; cmake --build /tmp/$mode --parallel 2 >/tmp/build-$mode.log; python3 tests/verify.py /tmp/$mode; done",
+      "exit": 0,
+      "tests": {
+        "each": [
+          "Debug",
+          "Release",
+          "Sanitized"
+        ],
+        "expected": 3,
+        "discovered": 3,
+        "run": 3,
+        "passed": 3,
+        "failed": 0,
+        "skipped": 0
+      },
+      "negative": "MSYS2 GCC 14.2: replacing 95 with 94 passed under -DNDEBUG before fix, failed after. Linux policy_mutant exit 1 in all modes. Disabled model rejected via JUnit.",
+      "model": {
+        "depth": 6,
+        "cap": 50000,
+        "seed": null,
+        "states": [
+          120,
+          451,
+          1278
+        ],
+        "edges": [
+          2559,
+          10281,
+          29969
+        ],
+        "result": "exhausted within depth",
+        "replay": "python3 tests/model.py --replay tests/stale.json",
+        "sha256LF": "a01dbeaa52b413196850386b8d485a2f295c3429c1038da2f8c1e8a055884e18"
+      },
+      "review": "Independent BP-03 reviewer approved after removal of volume deletion, fail-closed Compose checks, skipped-test detection and checked-in replay.",
+      "repairCycles": 1,
+      "next": "BP-01",
+      "ci": "Debug, Release, Sanitized and recovery-integration success",
+      "elapsedMinutesApprox": 11
     }
   ]
 }
