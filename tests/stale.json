@@ -1,0 +1,248 @@
+{
+  "schema": 1,
+  "negative_control": {
+    "tasks": 1,
+    "depth": 5,
+    "limit": 50000,
+    "mutant": true,
+    "status": "counterexample",
+    "states": 60,
+    "transitions": 915,
+    "trace": [
+      [
+        "submit",
+        0
+      ],
+      [
+        "lease",
+        "a"
+      ],
+      [
+        "retry",
+        0,
+        "a",
+        1
+      ],
+      [
+        "lease",
+        "a"
+      ],
+      [
+        "heartbeat",
+        0,
+        "a",
+        1
+      ]
+    ],
+    "steps": [
+      {
+        "before": {
+          "now": 0,
+          "tasks": [
+            {
+              "status": "new",
+              "owner": "",
+              "generation": 0,
+              "deadline": 0,
+              "failures": 0,
+              "cursor": 0,
+              "count": 0,
+              "grant_cursor": 0
+            }
+          ],
+          "pending": []
+        },
+        "action": [
+          "submit",
+          0
+        ],
+        "accepted": true,
+        "after": {
+          "now": 0,
+          "tasks": [
+            {
+              "status": "queued",
+              "owner": "",
+              "generation": 0,
+              "deadline": 0,
+              "failures": 0,
+              "cursor": 0,
+              "count": 0,
+              "grant_cursor": 0
+            }
+          ],
+          "pending": [
+            0
+          ]
+        }
+      },
+      {
+        "before": {
+          "now": 0,
+          "tasks": [
+            {
+              "status": "queued",
+              "owner": "",
+              "generation": 0,
+              "deadline": 0,
+              "failures": 0,
+              "cursor": 0,
+              "count": 0,
+              "grant_cursor": 0
+            }
+          ],
+          "pending": [
+            0
+          ]
+        },
+        "action": [
+          "lease",
+          "a"
+        ],
+        "accepted": true,
+        "after": {
+          "now": 0,
+          "tasks": [
+            {
+              "status": "running",
+              "owner": "a",
+              "generation": 1,
+              "deadline": 2,
+              "failures": 0,
+              "cursor": 0,
+              "count": 0,
+              "grant_cursor": 0
+            }
+          ],
+          "pending": []
+        }
+      },
+      {
+        "before": {
+          "now": 0,
+          "tasks": [
+            {
+              "status": "running",
+              "owner": "a",
+              "generation": 1,
+              "deadline": 2,
+              "failures": 0,
+              "cursor": 0,
+              "count": 0,
+              "grant_cursor": 0
+            }
+          ],
+          "pending": []
+        },
+        "action": [
+          "retry",
+          0,
+          "a",
+          1
+        ],
+        "accepted": true,
+        "after": {
+          "now": 0,
+          "tasks": [
+            {
+              "status": "queued",
+              "owner": "",
+              "generation": 1,
+              "deadline": 0,
+              "failures": 1,
+              "cursor": 0,
+              "count": 0,
+              "grant_cursor": 0
+            }
+          ],
+          "pending": [
+            0
+          ]
+        }
+      },
+      {
+        "before": {
+          "now": 0,
+          "tasks": [
+            {
+              "status": "queued",
+              "owner": "",
+              "generation": 1,
+              "deadline": 0,
+              "failures": 1,
+              "cursor": 0,
+              "count": 0,
+              "grant_cursor": 0
+            }
+          ],
+          "pending": [
+            0
+          ]
+        },
+        "action": [
+          "lease",
+          "a"
+        ],
+        "accepted": true,
+        "after": {
+          "now": 0,
+          "tasks": [
+            {
+              "status": "running",
+              "owner": "a",
+              "generation": 2,
+              "deadline": 2,
+              "failures": 1,
+              "cursor": 0,
+              "count": 0,
+              "grant_cursor": 0
+            }
+          ],
+          "pending": []
+        }
+      },
+      {
+        "before": {
+          "now": 0,
+          "tasks": [
+            {
+              "status": "running",
+              "owner": "a",
+              "generation": 2,
+              "deadline": 2,
+              "failures": 1,
+              "cursor": 0,
+              "count": 0,
+              "grant_cursor": 0
+            }
+          ],
+          "pending": []
+        },
+        "action": [
+          "heartbeat",
+          0,
+          "a",
+          1
+        ],
+        "accepted": true,
+        "after": {
+          "now": 0,
+          "tasks": [
+            {
+              "status": "running",
+              "owner": "a",
+              "generation": 2,
+              "deadline": 2,
+              "failures": 1,
+              "cursor": 0,
+              "count": 0,
+              "grant_cursor": 0
+            }
+          ],
+          "pending": []
+        }
+      }
+    ],
+    "error": "stale worker accepted"
+  }
+}

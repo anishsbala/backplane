@@ -1,0 +1,137 @@
+{
+  "base": "e7db4c08e084dcffe5b4d17a27b402fca1043ab0",
+  "branch": "feat/backplane-reliability-program",
+  "worktree": "backplane-reliability",
+  "issue": "https://github.com/anishsbala/backplane/issues/1",
+  "pr": "https://github.com/anishsbala/backplane/pull/2",
+  "ci": "https://github.com/anishsbala/backplane/actions/runs/52747183543",
+  "order": [
+    "BP-00",
+    "BP-03",
+    "BP-01",
+    "BP-02",
+    "BP-04",
+    "BP-05",
+    "BP-06"
+  ],
+  "history": {
+    "defaultDistinctPatches": 41,
+    "pending": [
+      "dad87d1ab943a72fbc393aa6e65f3effc3f4ff6b BP-00: pin baseline evidence and define scheduler and migration contracts",
+      "cd72aadeaa7e6b6f1bfc5454702d1837906ad19f BP-03: keep scheduler checks active under NDEBUG",
+      "6fcef455116db59d76bddfe6a2cda5ce961ae441 BP-03: explore bounded scheduler schedules and replay a minimized stale grant",
+      "2a4aa489a462392ef0aa38c16962b7bc16fdf9f7 BP-03: compare C++ transitions with isolated Redis and require all CI tests to run",
+      "049b6e7fabc3eb639accb20cfae2f364d0aab946 BP-03: record replay bounds, independent review and hosted gate evidence",
+      "87da7e1c07df56e1c7e9ae7258124a2c616afeb4 BP-01: serialize task transitions in Redis and fence partial writes with fault regressions",
+      "beba0fdb10e6c1fe6a25cf54cee3cf2907d1f894 BP-01: expose stale dashboard data and document recovery and storage limits",
+      "24a008220f676bcc6c86ccc5ee17def5e4bf07da BP-01: clear rejected grant output and exercise both race orderings"
+    ],
+    "backupOnly": 0,
+    "featureCount": 8,
+    "cumulativePatches": 49
+  },
+  "gates": [
+    {
+      "id": "BP-00",
+      "role": "orchestrator",
+      "revision": "e7db4c08e084dcffe5b4d17a27b402fca1043ab0",
+      "status": "passed",
+      "command": "docker run --rm --network none --cpus 2 --memory 3g --mount \"type=bind,source=$PWD,target=/src,readonly\" -w /src backplane-coordinator:latest sh -ec 'cmake --version; c++ --version; dpkg-query -W libgrpc++-dev libprotobuf-dev libhiredis-dev; for m in Debug Release; do d=/tmp/bp-$m; cmake -S . -B $d -DCMAKE_BUILD_TYPE=$m -DBUILD_TESTING=ON && cmake --build $d --parallel 2 && ctest --test-dir $d --output-on-failure --no-tests=error || exit 1; done'",
+      "exit": 0,
+      "tests": {
+        "name": "scheduler_policy_test",
+        "each": [
+          "Debug",
+          "Release"
+        ],
+        "expected": 1,
+        "discovered": 1,
+        "passed": 1,
+        "failed": 0,
+        "skipped": 0,
+        "run": 1
+      },
+      "integration": "deferred to BP-03 for isolation",
+      "next": "BP-03",
+      "review": "Independent baseline reviewer held for missing HTTP, key and counter inventory. Added inventory, passed independent recheck.",
+      "repairCycles": 1,
+      "elapsedMinutesApprox": 5
+    },
+    {
+      "id": "BP-03",
+      "role": "verification specialist and orchestrator",
+      "revision": "2a4aa489a462392ef0aa38c16962b7bc16fdf9f7",
+      "status": "passed",
+      "environment": "Ubuntu 24.04 GCC 13.3 Python 3.12.3 Redis 7.0.15 temporary process, persistence off, noeviction, Docker network none",
+      "command": "for mode in Debug Release Sanitized; do flags=; config=$mode; if [ \"$mode\" = Sanitized ]; then config=Debug; flags=\"-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -no-pie\"; fi; cmake -S . -B /tmp/$mode -DCMAKE_BUILD_TYPE=$config -DCMAKE_CXX_FLAGS=\"$flags\" -DBUILD_TESTING=ON >/tmp/config-$mode.log; cmake --build /tmp/$mode --parallel 2 >/tmp/build-$mode.log; python3 tests/verify.py /tmp/$mode; done",
+      "exit": 0,
+      "tests": {
+        "each": [
+          "Debug",
+          "Release",
+          "Sanitized"
+        ],
+        "expected": 3,
+        "discovered": 3,
+        "run": 3,
+        "passed": 3,
+        "failed": 0,
+        "skipped": 0
+      },
+      "negative": "MSYS2 GCC 14.2: replacing 95 with 94 passed under -DNDEBUG before fix, failed after. Linux policy_mutant exit 1 in all modes. Disabled model rejected via JUnit.",
+      "model": {
+        "depth": 6,
+        "cap": 50000,
+        "seed": null,
+        "states": [
+          120,
+          451,
+          1278
+        ],
+        "edges": [
+          2559,
+          10281,
+          29969
+        ],
+        "result": "exhausted within depth",
+        "replay": "python3 tests/model.py --replay tests/stale.json",
+        "sha256LF": "a01dbeaa52b413196850386b8d485a2f295c3429c1038da2f8c1e8a055884e18"
+      },
+      "review": "Independent BP-03 reviewer approved after removal of volume deletion, fail-closed Compose checks, skipped-test detection and checked-in replay.",
+      "repairCycles": 1,
+      "next": "BP-01",
+      "ci": "Debug, Release, Sanitized and recovery-integration success",
+      "elapsedMinutesApprox": 11
+    },
+    {
+      "id": "BP-01",
+      "revision": "24a008220f676bcc6c86ccc5ee17def5e4bf07da",
+      "role": "orchestrator and independent specialist",
+      "status": "passed",
+      "ci": "https://github.com/anishsbala/backplane/actions/runs/52747183543",
+      "environment": "Ubuntu 24.04 GCC 13.3 Python 3.12.3 Redis 7.0.15 temporary process, persistence off, noeviction, Docker network none",
+      "command": "for m in Debug Release Sanitized; do cmake --build /tmp/$m --parallel 2 >/tmp/build-$m.log; python3 tests/verify.py /tmp/$m; done",
+      "exit": 0,
+      "tests": {
+        "each": [
+          "Debug",
+          "Release",
+          "Sanitized"
+        ],
+        "expected": 4,
+        "run": 4,
+        "passed": 4,
+        "discovered": 4,
+        "failed": 0,
+        "skipped": 0
+      },
+      "model": "BP-03 depth 6 unchanged. Compared legal lifecycle, competing grants and retry exhaustion against Redis.",
+      "negative": "049b6e7 wrong-type pending returned ok task-1. Warm missing index also yielded empty before repair. tests/faults.py now rejects both, denies ZADD after HSET, drops committed replies for eight operations and checks reconnect and CLI. policy_mutant exit 1 each.",
+      "review": "Independent BP-01 hold for missing index, retry starvation at sequence cap and legacy namespace. Added count checks, audit on error, slot reservations and legacy guard. Passed static re-review. Independent follow-up approved clearing rejected grant output and forcing both winner orders alongside concurrent contention.",
+      "repairCycles": 2,
+      "elapsed": "Execution interrupted between red baseline and implementation. Wall clock includes a roughly four-hour gap. No continuous compute claim.",
+      "next": "BP-02",
+      "priorCI": "https://github.com/anishsbala/backplane/actions/runs/52746872556 Debug failed on driver's stale ID display when submitter lost the race, other jobs passed."
+    }
+  ]
+}

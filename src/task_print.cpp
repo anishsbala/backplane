@@ -26,6 +26,7 @@ std::string statusToString(backplane::TaskStatus status) {
 }
 
 void fillProtoTask(const TaskRecord& record, backplane::Task* task) {
+  task->set_generation(record.generation);
   task->set_id(record.id);
   task->set_name(record.name);
   task->set_kind(static_cast<backplane::TaskKind>(record.kind));
@@ -48,6 +49,7 @@ void fillProtoTask(const TaskRecord& record, backplane::Task* task) {
 }
 
 void fillProtoWorker(const WorkerRecord& record, backplane::WorkerInfo* worker) {
+  worker->set_generation(record.generation);
   worker->set_worker_id(record.worker_id);
   worker->set_current_task_id(record.current_task_id);
   worker->set_last_seen_at(record.last_seen_at);
@@ -64,6 +66,7 @@ void fillProtoEvent(const EventRecord& record, backplane::Event* event) {
 
 void printTask(const backplane::Task& task) {
   std::cout << "Task " << task.id() << "\n";
+  std::cout << "  generation:  " << task.generation() << "\n";
   std::cout << "  name:        " << task.name() << "\n";
   std::cout << "  status:      " << statusToString(task.status()) << "\n";
   std::cout << "  priority:    " << task.priority() << "\n";

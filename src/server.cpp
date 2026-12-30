@@ -22,13 +22,27 @@ void handleSignal(int) {
   keep_running = false;
 }
 
+grpc::Status rpcError(const StoreError& e) {
+  using Code = grpc::StatusCode;
+  switch (e.outcome) {
+    case Outcome::Invalid: return {Code::INVALID_ARGUMENT, e.what()};
+    case Outcome::Missing: return {Code::NOT_FOUND, e.what()};
+    case Outcome::Stale: return {Code::FAILED_PRECONDITION, e.what()};
+    case Outcome::Capacity: return {Code::RESOURCE_EXHAUSTED, e.what()};
+    case Outcome::Integrity: return {Code::DATA_LOSS, e.what()};
+    case Outcome::Unavailable: return {Code::UNAVAILABLE, e.what()};
+    case Outcome::Unknown: return {Code::UNKNOWN, e.what()};
+  }
+  return {Code::INTERNAL, "unexpected store error"};
+}
+
 class BackplaneServiceImpl final : public backplane::BackplaneService::Service {
 public:
   explicit BackplaneServiceImpl(RedisStore* store) : store_(store) {}
 
   grpc::Status SubmitTask(grpc::ServerContext*,
                           const backplane::SubmitTaskRequest* request,
-                          backplane::SubmitTaskReply* reply) override {
+                          backplane::SubmitTaskReply* reply) override try {
     if (request->range_end() < request->range_start()) {
       reply->set_ok(false);
       reply->set_message("range_end must be greater than or equal to range_start");
@@ -40,9 +54,9 @@ public:
     task.kind = request->kind() == backplane::TASK_KIND_UNSPECIFIED ? backplane::PRIME_COUNT : request->kind();
     task.range_start = request->range_start();
     task.range_end = request->range_end();
-    task.chunk_size = request->chunk_size() <= 0 ? 10000 : request->chunk_size();
-    task.priority = request->priority() <= 0 ? 1 : request->priority();
-    task.max_attempts = request->max_attempts() <= 0 ? 3 : request->max_attempts();
+    task.chunk_size = request->chunk_size() == 0 ? 10000 : request->chunk_size();
+    task.priority = request->priority() == 0 ? 1 : request->priority();
+    task.max_attempts = request->max_attempts() == 0 ? 3 : request->max_attempts();
 
     std::string task_id;
     std::string error;
@@ -52,11 +66,17 @@ public:
     reply->set_task_id(task_id);
     reply->set_message(ok ? "queued" : error);
     return grpc::Status::OK;
+  } catch (const StoreError& e) {
+    return rpcError(e);
   }
 
   grpc::Status LeaseTask(grpc::ServerContext*,
                          const backplane::LeaseTaskRequest* request,
-                         backplane::LeaseTaskReply* reply) override {
+                         backplane::LeaseTaskReply* reply) override try {
+    if (request->protocol_version() != 2) {
+      return {grpc::StatusCode::FAILED_PRECONDITION, "upgrade worker: fenced protocol 2 required"};
+    }
+    reply->set_protocol_version(2);
     TaskRecord task;
     if (!store_->leaseTask(request->worker_id(), &task)) {
       reply->set_found(false);
@@ -68,60 +88,72 @@ public:
     reply->set_message("leased");
     fillProtoTask(task, reply->mutable_task());
     return grpc::Status::OK;
+  } catch (const StoreError& e) {
+    return rpcError(e);
   }
 
   grpc::Status Heartbeat(grpc::ServerContext*,
                          const backplane::HeartbeatRequest* request,
-                         backplane::BasicReply* reply) override {
-    bool ok = store_->heartbeat(request->task_id(), request->worker_id());
+                         backplane::BasicReply* reply) override try {
+    bool ok = store_->heartbeat(request->task_id(), request->worker_id(), request->generation());
     reply->set_ok(ok);
     reply->set_message(ok ? "heartbeat saved" : "task is not owned by this worker");
     return grpc::Status::OK;
+  } catch (const StoreError& e) {
+    return rpcError(e);
   }
 
   grpc::Status Checkpoint(grpc::ServerContext*,
                           const backplane::CheckpointRequest* request,
-                          backplane::BasicReply* reply) override {
+                          backplane::BasicReply* reply) override try {
     bool ok = store_->checkpoint(request->task_id(),
                                  request->worker_id(),
+                                 request->generation(),
                                  request->checkpoint(),
                                  request->partial_result(),
                                  request->progress_percent());
     reply->set_ok(ok);
     reply->set_message(ok ? "checkpoint saved" : "checkpoint rejected");
     return grpc::Status::OK;
+  } catch (const StoreError& e) {
+    return rpcError(e);
   }
 
   grpc::Status CompleteTask(grpc::ServerContext*,
                             const backplane::CompleteTaskRequest* request,
-                            backplane::BasicReply* reply) override {
+                            backplane::BasicReply* reply) override try {
     bool ok = store_->completeTask(request->task_id(),
                                    request->worker_id(),
+                                   request->generation(),
                                    request->success(),
                                    request->result(),
                                    request->error());
     reply->set_ok(ok);
     reply->set_message(ok ? "task updated" : "completion rejected");
     return grpc::Status::OK;
+  } catch (const StoreError& e) {
+    return rpcError(e);
   }
 
   grpc::Status MaybePreempt(
       grpc::ServerContext*,
       const backplane::MaybePreemptRequest* request,
-      backplane::MaybePreemptReply* reply) override {
+      backplane::MaybePreemptReply* reply) override try {
     int queued_priority = 0;
     const bool preempted = store_->preemptIfHigherPriority(
-        request->task_id(), request->worker_id(), &queued_priority);
+        request->task_id(), request->worker_id(), request->generation(), &queued_priority);
     reply->set_preempted(preempted);
     reply->set_queued_priority(queued_priority);
     reply->set_message(
         preempted ? "yielded for higher-priority work" : "continue current task");
     return grpc::Status::OK;
+  } catch (const StoreError& e) {
+    return rpcError(e);
   }
 
   grpc::Status GetTask(grpc::ServerContext*,
                        const backplane::GetTaskRequest* request,
-                       backplane::GetTaskReply* reply) override {
+                       backplane::GetTaskReply* reply) override try {
     TaskRecord task;
     if (!store_->getTask(request->task_id(), &task)) {
       reply->set_found(false);
@@ -133,11 +165,13 @@ public:
     reply->set_message("found");
     fillProtoTask(task, reply->mutable_task());
     return grpc::Status::OK;
+  } catch (const StoreError& e) {
+    return rpcError(e);
   }
 
   grpc::Status ListTasks(grpc::ServerContext*,
                          const backplane::ListTasksRequest*,
-                         backplane::ListTasksReply* reply) override {
+                         backplane::ListTasksReply* reply) override try {
     std::vector<TaskRecord> tasks = store_->listTasks();
 
     for (const TaskRecord& task : tasks) {
@@ -145,11 +179,13 @@ public:
     }
 
     return grpc::Status::OK;
+  } catch (const StoreError& e) {
+    return rpcError(e);
   }
 
   grpc::Status ListWorkers(grpc::ServerContext*,
                            const backplane::ListWorkersRequest*,
-                           backplane::ListWorkersReply* reply) override {
+                           backplane::ListWorkersReply* reply) override try {
     std::vector<WorkerRecord> workers = store_->listWorkers();
 
     for (const WorkerRecord& worker : workers) {
@@ -157,11 +193,13 @@ public:
     }
 
     return grpc::Status::OK;
+  } catch (const StoreError& e) {
+    return rpcError(e);
   }
 
   grpc::Status ListEvents(grpc::ServerContext*,
                           const backplane::ListEventsRequest* request,
-                          backplane::ListEventsReply* reply) override {
+                          backplane::ListEventsReply* reply) override try {
     std::vector<EventRecord> events = store_->listEvents(request->limit());
 
     for (const EventRecord& event : events) {
@@ -169,11 +207,13 @@ public:
     }
 
     return grpc::Status::OK;
+  } catch (const StoreError& e) {
+    return rpcError(e);
   }
 
   grpc::Status Stats(grpc::ServerContext*,
                      const backplane::StatsRequest*,
-                     backplane::StatsReply* reply) override {
+                     backplane::StatsReply* reply) override try {
     std::vector<TaskRecord> tasks = store_->listTasks();
     std::vector<WorkerRecord> workers = store_->listWorkers();
 
@@ -201,23 +241,26 @@ public:
     reply->set_active_workers(active_workers);
     reply->set_average_progress(tasks.empty() ? 0 : progress_sum / static_cast<int>(tasks.size()));
     return grpc::Status::OK;
+  } catch (const StoreError& e) {
+    return rpcError(e);
   }
 
   grpc::Status RequeueStale(grpc::ServerContext*,
                             const backplane::RequeueStaleRequest*,
-                            backplane::RequeueStaleReply* reply) override {
+                            backplane::RequeueStaleReply* reply) override try {
     reply->set_requeued(store_->requeueStaleTasks());
     return grpc::Status::OK;
+  } catch (const StoreError& e) {
+    return rpcError(e);
   }
 
   grpc::Status ClearTasks(grpc::ServerContext*,
                           const backplane::ClearTasksRequest*,
-                          backplane::BasicReply* reply) override {
-    std::string error;
-    bool ok = store_->clearAll(&error);
-    reply->set_ok(ok);
-    reply->set_message(ok ? "cleared" : error);
-    return grpc::Status::OK;
+                          backplane::BasicReply* reply) override try {
+    (void)reply;
+    return {grpc::StatusCode::UNIMPLEMENTED, "use fresh isolated storage"};
+  } catch (const StoreError& e) {
+    return rpcError(e);
   }
 
 private:
@@ -226,7 +269,12 @@ private:
 
 void runWatchdog(RedisStore* store) {
   while (keep_running) {
-    int requeued = store->requeueStaleTasks();
+    int requeued = 0;
+    try {
+      requeued = store->requeueStaleTasks();
+    } catch (const StoreError& e) {
+      std::cerr << "watchdog: " << e.what() << '\n';
+    }
     if (requeued > 0) {
       std::cout << "watchdog requeued " << requeued << " task(s)\n";
     }
@@ -243,6 +291,10 @@ int main(int argc, char** argv) {
   int redis_port = argc >= 4 ? std::stoi(argv[3]) : 6379;
   int lease_seconds = argc >= 5 ? std::stoi(argv[4]) : 5;
 
+  if (lease_seconds < 2 || lease_seconds > 3600) {
+    std::cerr << "Lease must be between 2 and 3600 seconds\n";
+    return 1;
+  }
   std::signal(SIGINT, handleSignal);
   std::signal(SIGTERM, handleSignal);
 
