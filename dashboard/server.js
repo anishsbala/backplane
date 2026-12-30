@@ -31,7 +31,7 @@ function call(method, request) {
       return;
     }
 
-    client[name](request, (error, reply) => {
+    client[name](request, { deadline: Date.now() + 3000 }, (error, reply) => {
       if (error) {
         reject(error);
         return;

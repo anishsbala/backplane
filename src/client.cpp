@@ -4,11 +4,23 @@
 
 #include <grpcpp/grpcpp.h>
 
+#include <chrono>
+#include <charconv>
 #include <iostream>
+#include <stdexcept>
 #include <memory>
 #include <string>
 
 namespace {
+
+template <typename T>
+T parse(const std::string& value) {
+  T n{};
+  auto end = value.data() + value.size();
+  auto parsed = std::from_chars(value.data(), end, n);
+  if (parsed.ec != std::errc() || parsed.ptr != end) throw std::invalid_argument("invalid integer");
+  return n;
+}
 
 class Client {
 public:
@@ -24,19 +36,25 @@ public:
     }
 
     grpc::ClientContext context;
+    context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(3));
     backplane::SubmitTaskRequest request;
     backplane::SubmitTaskReply reply;
 
     request.set_name(argv[3]);
     request.set_kind(backplane::PRIME_COUNT);
-    request.set_range_start(std::stoll(argv[4]));
-    request.set_range_end(std::stoll(argv[5]));
-    request.set_priority(std::stoi(argv[6]));
-    request.set_chunk_size(std::stoi(argv[7]));
-    request.set_max_attempts(argc >= 9 ? std::stoi(argv[8]) : 3);
+    request.set_range_start(parse<int64_t>(argv[4]));
+    request.set_range_end(parse<int64_t>(argv[5]));
+    request.set_priority(parse<int>(argv[6]));
+    request.set_chunk_size(parse<int>(argv[7]));
+    request.set_max_attempts(argc >= 9 ? parse<int>(argv[8]) : 3);
 
     grpc::Status status = stub_->SubmitTask(&context, request, &reply);
     if (!status.ok()) {
+      if (status.error_code() == grpc::StatusCode::DEADLINE_EXCEEDED ||
+          status.error_code() == grpc::StatusCode::UNKNOWN ||
+          status.error_code() == grpc::StatusCode::UNAVAILABLE) {
+        std::cerr << "Submission outcome uncertain. Inspect list before retry.\n";
+      }
       std::cout << "submit failed: " << status.error_message() << "\n";
       return 1;
     }
@@ -51,6 +69,7 @@ public:
 
   int status(const std::string& task_id) {
     grpc::ClientContext context;
+    context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(3));
     backplane::GetTaskRequest request;
     backplane::GetTaskReply reply;
 
@@ -72,6 +91,7 @@ public:
 
   int list() {
     grpc::ClientContext context;
+    context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(3));
     backplane::ListTasksRequest request;
     backplane::ListTasksReply reply;
 
@@ -103,6 +123,7 @@ public:
 
   int workers() {
     grpc::ClientContext context;
+    context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(3));
     backplane::ListWorkersRequest request;
     backplane::ListWorkersReply reply;
 
@@ -128,6 +149,7 @@ public:
 
   int events(int limit) {
     grpc::ClientContext context;
+    context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(3));
     backplane::ListEventsRequest request;
     backplane::ListEventsReply reply;
 
@@ -156,6 +178,7 @@ public:
 
   int stats() {
     grpc::ClientContext context;
+    context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(3));
     backplane::StatsRequest request;
     backplane::StatsReply reply;
 
@@ -177,6 +200,7 @@ public:
 
   int requeue() {
     grpc::ClientContext context;
+    context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(3));
     backplane::RequeueStaleRequest request;
     backplane::RequeueStaleReply reply;
 
@@ -192,6 +216,7 @@ public:
 
   int clear() {
     grpc::ClientContext context;
+    context.set_deadline(std::chrono::system_clock::now() + std::chrono::seconds(3));
     backplane::ClearTasksRequest request;
     backplane::BasicReply reply;
 
@@ -256,7 +281,7 @@ void usage() {
 
 }  // namespace
 
-int main(int argc, char** argv) {
+int main(int argc, char** argv) try {
   if (argc < 3) {
     usage();
     return 1;
@@ -288,7 +313,7 @@ int main(int argc, char** argv) {
   }
 
   if (command == "events") {
-    int limit = argc >= 4 ? std::stoi(argv[3]) : 25;
+    int limit = argc >= 4 ? parse<int>(argv[3]) : 25;
     return client.events(limit);
   }
 
@@ -313,5 +338,8 @@ int main(int argc, char** argv) {
   }
 
   usage();
+  return 1;
+} catch (const std::exception& e) {
+  std::cerr << e.what() << '\n';
   return 1;
 }

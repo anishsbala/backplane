@@ -8,7 +8,7 @@ import sys
 build = Path(sys.argv[1]).resolve()
 ctest = ["ctest", "--test-dir", str(build)]
 inventory = json.loads(sp.check_output(ctest + ["--show-only=json-v1"]))["tests"]
-expected = {"scheduler_policy_test", "model", "redis_integration", "redis_faults"}
+expected = {"scheduler_policy_test", "model", "redis_integration", "redis_faults", "fencing", "workers"}
 if len(inventory) != len(expected) or {t["name"] for t in inventory} != expected:
     sys.exit("Unexpected CTest inventory: " + str(inventory))
 report = build / "results.xml"

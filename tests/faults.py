@@ -35,7 +35,7 @@ def frame(stream):
 
 
 @contextlib.contextmanager
-def lose(number, target):
+def lose(number, target, expected=b"ok"):
     done = threading.Event()
     evidence = []
     errors = []
@@ -62,7 +62,11 @@ def lose(number, target):
                                 upstream.sendall(wire)
                                 reply, result = frame(responses)
                                 if argv[0] == b"EVAL" and argv[3 + int(argv[2])] == target.encode():
-                                    require(result[0] == b"ok", result)
+                                    if evidence and (target in ("checkpoint", "preempt") or
+                                                     (target == "lease" and result == [b"busy"])):
+                                        client.sendall(reply)
+                                        continue
+                                    require(result[0] == expected, result)
                                     evidence.append(result)
                                     break  # Discard a complete successful reply.
                                 client.sendall(reply)
