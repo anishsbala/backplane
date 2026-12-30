@@ -29,7 +29,7 @@ int small(const redisReply& r) {
   return static_cast<int>(n);
 }
 TaskRecord decode(const redisReply& r) {
-  require(r.elements == 19);
+  require(r.elements == 20);
   TaskRecord t;
   t.id = str(at(r, 0));
   t.name = str(at(r, 1));
@@ -50,6 +50,7 @@ TaskRecord decode(const redisReply& r) {
   t.created_at = number(at(r, 16));
   t.updated_at = number(at(r, 17));
   t.lease_expires_at = number(at(r, 18));
+  t.generation = small(at(r, 19));
   return t;
 }
 template <class T, class Decode>
@@ -155,22 +156,22 @@ bool RedisStore::leaseTask(const std::string& w, TaskRecord* t) {
   *t = decode(at(*r, 1));
   return true;
 }
-bool RedisStore::heartbeat(const std::string& id, const std::string& w) {
-  call({"heartbeat", id, w});
+bool RedisStore::heartbeat(const std::string& id, const std::string& w, uint64_t generation) {
+  call({"heartbeat", id, w, to_string(generation)});
   return true;
 }
-bool RedisStore::checkpoint(const std::string& id, const std::string& w, int64_t cursor,
+bool RedisStore::checkpoint(const std::string& id, const std::string& w, uint64_t generation, int64_t cursor,
                             int64_t result, int progress) {
-  call({"checkpoint", id, w, to_string(cursor), to_string(result), to_string(progress)});
+  call({"checkpoint", id, w, to_string(generation), to_string(cursor), to_string(result), to_string(progress)});
   return true;
 }
-bool RedisStore::completeTask(const std::string& id, const std::string& w, bool success,
+bool RedisStore::completeTask(const std::string& id, const std::string& w, uint64_t generation, bool success,
                               int64_t result, const std::string& error) {
-  call({success ? "complete" : "fail", id, w, success ? to_string(result) : error});
+  call({success ? "complete" : "fail", id, w, to_string(generation), success ? to_string(result) : error});
   return true;
 }
-bool RedisStore::preemptIfHigherPriority(const std::string& id, const std::string& w, int* p) {
-  auto r = call({"preempt", id, w});
+bool RedisStore::preemptIfHigherPriority(const std::string& id, const std::string& w, uint64_t generation, int* p) {
+  auto r = call({"preempt", id, w, to_string(generation)});
   if (str(at(*r, 0)) == "continue") return false;
   *p = small(at(*r, 1));
   return true;
@@ -188,7 +189,7 @@ std::vector<TaskRecord> RedisStore::listTasks() {
 }
 std::vector<WorkerRecord> RedisStore::listWorkers() {
   auto out = rows<WorkerRecord>(*call({"workers", "", ""}), [](const redisReply& r) {
-    return WorkerRecord{str(at(r, 0)), str(at(r, 1)), number(at(r, 2))};
+    return WorkerRecord{str(at(r, 0)), str(at(r, 1)), number(at(r, 2)), static_cast<uint64_t>(small(at(r, 3)))};
   });
   std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) {
     return a.worker_id < b.worker_id;

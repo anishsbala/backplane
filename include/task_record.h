@@ -13,6 +13,7 @@ struct TaskRecord {
   int priority = 1;
   int max_attempts = 3;
   int attempts = 0;
+  uint64_t generation = 0;
   int preemptions = 0;
   std::string status = "QUEUED";
   std::string worker_id;
@@ -29,6 +30,7 @@ struct WorkerRecord {
   std::string worker_id;
   std::string current_task_id;
   int64_t last_seen_at = 0;
+  uint64_t generation = 0;
 };
 
 struct EventRecord {

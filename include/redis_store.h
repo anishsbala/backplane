@@ -27,19 +27,22 @@ public:
 
   bool submitTask(TaskRecord task, std::string* task_id, std::string* error);
   bool leaseTask(const std::string& worker_id, TaskRecord* task);
-  bool heartbeat(const std::string& task_id, const std::string& worker_id);
+  bool heartbeat(const std::string& task_id, const std::string& worker_id, uint64_t generation);
   bool checkpoint(const std::string& task_id,
                   const std::string& worker_id,
+                  uint64_t generation,
                   int64_t checkpoint,
                   int64_t partial_result,
                   int progress_percent);
   bool completeTask(const std::string& task_id,
                     const std::string& worker_id,
+                    uint64_t generation,
                     bool success,
                     int64_t result,
                     const std::string& error);
   bool preemptIfHigherPriority(const std::string& task_id,
                                const std::string& worker_id,
+                               uint64_t generation,
                                int* queued_priority);
   bool getTask(const std::string& task_id, TaskRecord* task);
   std::vector<TaskRecord> listTasks();

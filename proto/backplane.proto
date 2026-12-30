@@ -35,12 +35,14 @@ message Task {
   int64 updated_at = 17;
   int64 lease_expires_at = 18;
   int32 preemptions = 19;
+  uint64 generation = 20;
 }
 
 message WorkerInfo {
   string worker_id = 1;
   string current_task_id = 2;
   int64 last_seen_at = 3;
+  uint64 generation = 4;
 }
 
 message Event {
@@ -70,17 +72,20 @@ message SubmitTaskReply {
 
 message LeaseTaskRequest {
   string worker_id = 1;
+  uint32 protocol_version = 2;
 }
 
 message LeaseTaskReply {
   bool found = 1;
   Task task = 2;
   string message = 3;
+  uint32 protocol_version = 4;
 }
 
 message HeartbeatRequest {
   string task_id = 1;
   string worker_id = 2;
+  uint64 generation = 3;
 }
 
 message CheckpointRequest {
@@ -89,6 +94,7 @@ message CheckpointRequest {
   int64 checkpoint = 3;
   int64 partial_result = 4;
   int32 progress_percent = 5;
+  uint64 generation = 6;
 }
 
 message CompleteTaskRequest {
@@ -97,11 +103,13 @@ message CompleteTaskRequest {
   bool success = 3;
   int64 result = 4;
   string error = 5;
+  uint64 generation = 6;
 }
 
 message MaybePreemptRequest {
   string task_id = 1;
   string worker_id = 2;
+  uint64 generation = 3;
 }
 
 message MaybePreemptReply {

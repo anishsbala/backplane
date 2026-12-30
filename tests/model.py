@@ -107,7 +107,7 @@ def step(s, a, mutant=False):
                 u = t._replace(deadline=s.now + TTL)
             elif op == "checkpoint":
                 c, v = a[4:]
-                if (c not in (t.cursor, t.cursor + 1)
+                if (c == t.grant_cursor or c not in (t.cursor, t.cursor + 1)
                         or c >= len(PREFIX) or v != PREFIX[c]):
                     return s, False
                 u = t._replace(cursor=c, count=v)
@@ -223,7 +223,7 @@ def fixtures():
     _, ok = replay(2, grant + [cp, ("retry", 0, "a", 1), ("lease", "a"),
                                ("submit", 1), ("checkpoint", 0, "a", 2, 1, 1),
                                ("preempt", 0, "a", 2)])
-    require(ok == [True] * 7 + [False], "previous grant progress")
+    require(ok == [True] * 6 + [False, False], "previous grant progress")
     try:
         check(initial(1), ("submit", 0), State(0, (Task(),), (0,)), True)
     except ValueError as exc:

@@ -54,9 +54,9 @@ public:
     task.kind = request->kind() == backplane::TASK_KIND_UNSPECIFIED ? backplane::PRIME_COUNT : request->kind();
     task.range_start = request->range_start();
     task.range_end = request->range_end();
-    task.chunk_size = request->chunk_size() <= 0 ? 10000 : request->chunk_size();
-    task.priority = request->priority() <= 0 ? 1 : request->priority();
-    task.max_attempts = request->max_attempts() <= 0 ? 3 : request->max_attempts();
+    task.chunk_size = request->chunk_size() == 0 ? 10000 : request->chunk_size();
+    task.priority = request->priority() == 0 ? 1 : request->priority();
+    task.max_attempts = request->max_attempts() == 0 ? 3 : request->max_attempts();
 
     std::string task_id;
     std::string error;
@@ -73,6 +73,10 @@ public:
   grpc::Status LeaseTask(grpc::ServerContext*,
                          const backplane::LeaseTaskRequest* request,
                          backplane::LeaseTaskReply* reply) override try {
+    if (request->protocol_version() != 2) {
+      return {grpc::StatusCode::FAILED_PRECONDITION, "upgrade worker: fenced protocol 2 required"};
+    }
+    reply->set_protocol_version(2);
     TaskRecord task;
     if (!store_->leaseTask(request->worker_id(), &task)) {
       reply->set_found(false);
@@ -91,7 +95,7 @@ public:
   grpc::Status Heartbeat(grpc::ServerContext*,
                          const backplane::HeartbeatRequest* request,
                          backplane::BasicReply* reply) override try {
-    bool ok = store_->heartbeat(request->task_id(), request->worker_id());
+    bool ok = store_->heartbeat(request->task_id(), request->worker_id(), request->generation());
     reply->set_ok(ok);
     reply->set_message(ok ? "heartbeat saved" : "task is not owned by this worker");
     return grpc::Status::OK;
@@ -104,6 +108,7 @@ public:
                           backplane::BasicReply* reply) override try {
     bool ok = store_->checkpoint(request->task_id(),
                                  request->worker_id(),
+                                 request->generation(),
                                  request->checkpoint(),
                                  request->partial_result(),
                                  request->progress_percent());
@@ -119,6 +124,7 @@ public:
                             backplane::BasicReply* reply) override try {
     bool ok = store_->completeTask(request->task_id(),
                                    request->worker_id(),
+                                   request->generation(),
                                    request->success(),
                                    request->result(),
                                    request->error());
@@ -135,7 +141,7 @@ public:
       backplane::MaybePreemptReply* reply) override try {
     int queued_priority = 0;
     const bool preempted = store_->preemptIfHigherPriority(
-        request->task_id(), request->worker_id(), &queued_priority);
+        request->task_id(), request->worker_id(), request->generation(), &queued_priority);
     reply->set_preempted(preempted);
     reply->set_queued_priority(queued_priority);
     reply->set_message(
@@ -285,6 +291,10 @@ int main(int argc, char** argv) {
   int redis_port = argc >= 4 ? std::stoi(argv[3]) : 6379;
   int lease_seconds = argc >= 5 ? std::stoi(argv[4]) : 5;
 
+  if (lease_seconds < 2 || lease_seconds > 3600) {
+    std::cerr << "Lease must be between 2 and 3600 seconds\n";
+    return 1;
+  }
   std::signal(SIGINT, handleSignal);
   std::signal(SIGTERM, handleSignal);
 
